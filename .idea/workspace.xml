@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="SELECTIVE" />
+  </component>
+  <component name="BackendCodeEditorMiscSettings">
+    <option name="/Default/Environment/Hierarchy/GeneratedFilesCacheKey/Timestamp/@EntryValue" value="21" type="long" />
+    <option name="/Default/Housekeeping/FeatureSuggestion/FeatureSuggestionManager/DisabledSuggesters/=SwitchToGoToActionSuggester/@EntryIndexedValue" value="true" type="bool" />
+    <option name="/Default/Housekeeping/GlobalSettingsUpgraded/IsUpgraded/@EntryValue" value="true" type="bool" />
+    <option name="/Default/RiderDebugger/RiderRestoreDecompile/RestoreDecompileSetting/@EntryValue" value="false" type="bool" />
+  </component>
+  <component name="CMakeProjectFlavorService">
+    <option name="flavorId" value="CMakePlainProjectFlavor" />
+  </component>
+  <component name="CMakeSettings">
+    <configurations>
+      <configuration PROFILE_NAME="Debug" ENABLED="true" CONFIG_NAME="Debug" />
+    </configurations>
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="9096a520-7693-4a49-9af3-bb8d85b025c1" name="Changes" comment="增加音频播放功能 服务器下发MP3存入ESP TF卡 扫描音频文件列表 下载不存在的MP3 串口传给ESP解码">
+      <change afterPath="$PROJECT_DIR$/.ai/mcp/mcp.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/Air8000.iml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/editor.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/modules.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/app/audio_downloader.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/app/audio_player.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/app/behavior_engine.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/app/ble_bind.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/center1.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/center2.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/center3.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/center4.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/center5.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/doc/AI玩伴业务逻辑分析.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/doc/音频播放流程分析.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/drv/audio_drv.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/drv/key_drv.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/drv/lcd_drv.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/drv/mpu6050_drv.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/drv/uart_file_transfer.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/drv/uart_pcm_bridge.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/drv/uart_recv_demo.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/fs/ch390_manager.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/fs/tfcard_app.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/gnss_app.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/left1.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/left2.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/left3.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/left4.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/left5.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/main.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/net/netdrv/netdrv_4g.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/net/netdrv/netdrv_wifi.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/net/netdrv_device.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/pins_air8000.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/right1.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/right2.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/right3.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/right4.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/right5.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ui/audio_page.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ui/gnss_page.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ui/home_page.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ui/log_page.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ui/net_page.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ui/tfcard_page.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ui/ui_main.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_audio_sender.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_main.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_receiver.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_sender.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_timer.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_watchdog.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_wifi_main.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_wifi_receiver.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_wifi_sender.lua" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ws/ws_wifi_timer.lua" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="ClangdSettings">
+    <option name="formatViaClangd" value="false" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="HighlightingSettingsPerFile">
+    <setting file="file://$PROJECT_DIR$/main.lua" root0="FORCE_HIGHLIGHTING" />
+  </component>
+  <component name="MacroExpansionManager">
+    <option name="directoryName" value="VGprNfIV" />
+  </component>
+  <component name="McpProjectServerCommands">
+    <commands />
+    <urls />
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 8
+}</component>
+  <component name="ProjectId" id="3BW1PGyRI1iJmtzzdHU5qqAy4Rn" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.MCP Project settings loaded&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.RadMigrateCodeStyle&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.readMode.enableVisualFormatting&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;cf.first.check.clang-format&quot;: &quot;false&quot;,
+    &quot;cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;master&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;org.rust.first.attach.projects&quot;: &quot;true&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.pluginManager&quot;,
+    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
+  }
+}</component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="9096a520-7693-4a49-9af3-bb8d85b025c1" name="Changes" comment="" />
+      <created>1774589986532</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1774589986532</updated>
+      <workItem from="1774589987714" duration="22742000" />
+      <workItem from="1774857441098" duration="38211000" />
+      <workItem from="1777430333187" duration="3295000" />
+      <workItem from="1777444934601" duration="1043000" />
+      <workItem from="1777446845619" duration="82000" />
+      <workItem from="1777446933950" duration="14536000" />
+      <workItem from="1777530143416" duration="311000" />
+    </task>
+    <task id="LOCAL-00001" summary="增加音频播放功能">
+      <option name="closed" value="true" />
+      <created>1777430363807</created>
+      <option name="number" value="00001" />
+      <option name="presentableId" value="LOCAL-00001" />
+      <option name="project" value="LOCAL" />
+      <updated>1777430363807</updated>
+    </task>
+    <option name="localTasksCounter" value="2" />
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State>
+              <option name="FILTERS">
+                <map>
+                  <entry key="branch">
+                    <value>
+                      <list>
+                        <option value="master" />
+                      </list>
+                    </value>
+                  </entry>
+                </map>
+              </option>
+            </State>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="增加音频播放功能" />
+    <option name="LAST_COMMIT_MESSAGE" value="增加音频播放功能" />
+  </component>
+</project>
