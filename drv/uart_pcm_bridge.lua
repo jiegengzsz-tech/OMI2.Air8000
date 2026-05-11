@@ -298,6 +298,10 @@ function bridge.is_ready()
 end
 
 function bridge.request_esp_file_list()
+    if _G.audio_downloader and _G.audio_downloader.is_transfer_busy and _G.audio_downloader.is_transfer_busy() then
+        log.warn("uart_bridge", "skip ESP TF list during file transfer")
+        return false
+    end
     log.info("uart_bridge", "request ESP TF list")
     return send_cmd_frame(0x01)
 end
@@ -309,13 +313,31 @@ end
 
 function bridge.play_esp_file(filename)
     if not filename or #filename == 0 then return false end
+    if _G.audio_downloader and _G.audio_downloader.is_transfer_busy and _G.audio_downloader.is_transfer_busy() then
+        log.warn("uart_bridge", "skip play during file transfer", filename)
+        return false
+    end
     log.info("uart_bridge", "play ESP TF file", filename)
     return send_cmd_frame(0x02, filename)
 end
 
 function bridge.stop_esp_playback()
+    if _G.audio_downloader and _G.audio_downloader.is_transfer_busy and _G.audio_downloader.is_transfer_busy() then
+        log.warn("uart_bridge", "skip stop during file transfer")
+        return false
+    end
     log.info("uart_bridge", "stop ESP playback")
     return send_cmd_frame(0x03)
+end
+
+function bridge.set_esp_volume(vol)
+    vol = math.max(0, math.min(100, tonumber(vol) or 0))
+    if _G.audio_downloader and _G.audio_downloader.is_transfer_busy and _G.audio_downloader.is_transfer_busy() then
+        log.warn("uart_bridge", "skip set volume during file transfer", vol)
+        return false
+    end
+    log.info("uart_bridge", "set ESP volume", vol)
+    return send_cmd_frame(0x04, string.char(vol))
 end
 
 sys.taskInit(function()

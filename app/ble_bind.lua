@@ -44,12 +44,22 @@ local function load_bind_info()
     local txt = f:read("*a")
     f:close()
     local ok, t = pcall(json.decode, txt)
-    if ok and type(t) == "table" then bind_info = t end
+    if ok and type(t) == "table" then
+        bind_info.is_bound = t.is_bound == true
+        bind_info.phone_mac = tostring(t.phone_mac or "")
+        bind_info.ssid = tostring(t.ssid or "")
+    end
 end
 
 local function save_bind_info()
     local f = io.open(BIND_FILE, "wb")
-    if f then f:write(json.encode(bind_info)) f:close() end
+    if not f then
+        log.warn("ble_bind", "save bind info failed", BIND_FILE)
+        return false
+    end
+    f:write(json.encode(bind_info))
+    f:close()
+    return true
 end
 
 -- ========== BLE 回复 ==========

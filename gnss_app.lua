@@ -11,6 +11,7 @@
 local gnss_app = {}
 
 local exgnss = nil
+local AGPS_ENABLED = _G.omi2_agps_enabled == true
 
 -- 定位结果缓存，供 UI 页面读取
 gnss_app.location = nil
@@ -22,6 +23,8 @@ local function setup()
         agps_enable = true,    -- AGPS 辅助定位，开启后定位更快
         debug      = false,
     }
+    opts.agps_enable = AGPS_ENABLED
+    log.info("GNSS", "setup agps", AGPS_ENABLED and 1 or 0)
     exgnss.setup(opts)
 end
 
