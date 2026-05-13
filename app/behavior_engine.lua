@@ -36,6 +36,7 @@ engine.STATE = {
     OfflineRun       = 2100,
     NoneWork         = 3000,
     Schedule         = 4000,
+    SpecialTag       = 6000,
 }
 
 -- ========== 通用状态 ==========
@@ -62,6 +63,8 @@ local hwData = {
     musicStatus = 0,
     isTired     = false,
     stamina     = 0,
+    padVersion  = 0,
+    specialTag  = 0,
 }
 
 local isNetWorking = false
@@ -139,6 +142,23 @@ local function split_number_list(str, sep)
     return out
 end
 
+local function parse_dual_values(value)
+    local str = tostring(value or ""):gsub("%s+", "")
+    if str == "" then
+        return 0, 0, false
+    end
+    if str:sub(1, 2) == "卤" then
+        local num = tonumber(str:sub(3)) or 0
+        return -num, num, true
+    end
+    if str:sub(1, 1) == "-" then
+        local num = tonumber(str:sub(2)) or 0
+        return -num, 0, false
+    end
+    local num = tonumber(str:match("^%+(.*)") or str) or 0
+    return 0, num, false
+end
+
 -- ========== WS 上报接口（替代 ai_module.dev_net_xxx）==========
 -- 依赖 _G.ws_audio_client（由 ws_audio_sender 暴露）
 
@@ -158,6 +178,7 @@ end
 
 -- 上报灵魂/设备状态
 local CMD_SOUL_STATUS = 0x10
+local CMD_EMOTION_PUSH = 0x12
 function engine.reportSoulStatus(state)
     if not isNetWorking then return end
     state = state or hwData.state
@@ -172,6 +193,16 @@ function engine.reportActionEvent(actionId)
     if not isNetWorking then return end
     local payload = JSON.encode({actionId = actionId})
     ws_send_cmd(CMD_ACTION_EVENT, payload)
+end
+
+function engine.reportEmotionPush(emotionId, intensity)
+    if not isNetWorking then return end
+    local payload = JSON.encode({
+        emotionId = tonumber(emotionId) or 0,
+        intensity = tonumber(intensity) or 0,
+    })
+    ws_send_cmd(CMD_EMOTION_PUSH, payload)
+    log.info("engine", "上报情绪", tonumber(emotionId) or 0, tonumber(intensity) or 0)
 end
 
 -- ========== 灵魂状态管理 ==========
@@ -219,6 +250,14 @@ local omiPAD = {
     isInit = false,
     ration = 1,
     RandomSeed = 0,
+    decayP = 0,
+    decayA = 0,
+    decayD = 0,
+    centerP = 0,
+    centerA = 0,
+    centerD = 0,
+    AttenuationInterval = 1000,
+    lastAttenuationTime = 0,
     AXIS = {
         PLEASURE = 1,
         AROUSAL = 2,
@@ -226,10 +265,17 @@ local omiPAD = {
     },
     Intensity = { "非常", "比较", "有点" },
 }
+local reportPAD = {
+    P = 0,
+    A = 0,
+    D = 0,
+}
+local pad_clamp_value
 
 -- ========== 动作规则表（actionDef）==========
 local actionDef = nil
 local isInitActionDef = false
+local lightDef = nil
 
 -- ========== 时间戳管理 ==========
 local timestamps = {
@@ -738,6 +784,58 @@ local function normalize_emotion_random_def(def)
         v.MotorGroup = normalize_motor_groups(v.Motor)
         v.FamiliarityCommunicate = tonumber(v.FamiliarityCommunicate) or 0
         v.FamiliarityStandby = tonumber(v.FamiliarityStandby) or 0
+        v.SpecialTag = tonumber(v.SpecialTag) or 0
+        v.NameBlueTable = split_number_list(v.NameBlue or "", ",")
+        v.NamePink = first_non_empty(v.NamePink, v.PinkEmotionName)
+        v.NameBlue = first_non_empty(v.NameBlue, v.EmotionName)
+        v.LightId = tonumber(v.LightId) or tonumber(v.Light) or 0
+    end
+    return def
+end
+
+local function normalize_action_def(def)
+    if type(def) ~= "table" then return nil end
+    for _, v in ipairs(def) do
+        v.Id = tonumber(v.Id)
+        v.ResponseTable = split_number_list(v.ResponseId or "", ",")
+        v.StateTable = split_number_list(v.StateId or "", ",")
+        v.AudioStateTable = split_number_list(v.AudioState or "", ",")
+        v.MotorStateTable = split_number_list(v.MotorState or "", ",")
+        v.CommandWordsTable = split_number_list(v.CommandWordsIds or "", ",")
+        v.SortTable = split_number_list(v.Sort or "", ",")
+        v.EmotionRandomIdsTable = {}
+        for _, group in ipairs(split(v.EmotionRandomIds or "", ";")) do
+            v.EmotionRandomIdsTable[#v.EmotionRandomIdsTable + 1] = split_number_list(group, ",")
+        end
+        v.AudioTable = split_number_list(v.AudioId or "", ",")
+        v.TiredTable = split_number_list(v.TiredAudioId or "", ",")
+        v.StupidAudioTable = split_number_list(v.StupidAudioId or "", ",")
+        v.LightType, v.LightTable = normalize_light_table(v.Light)
+        v.OfflineLightType, v.OfflineLightTable = normalize_light_table(v.OfflineLight)
+        v.MotorGroup = normalize_motor_groups(v.Motor)
+        v.TiredMotorGroup = normalize_motor_groups(v.TiredMotor)
+        v.StupidMotorGroup = normalize_motor_groups(v.StupidMotor)
+    end
+    return def
+end
+
+local function normalize_state_def(def)
+    if type(def) ~= "table" then return nil end
+    for _, v in ipairs(def) do
+        v.Id = tonumber(v.Id)
+        v.FontState = tonumber(v.FontState)
+        v.ToState = tonumber(v.ToState)
+        v.SortTable = split_number_list(v.Sort or "", ",")
+        v.StateTable = split_number_list(v.StateId or "", ",")
+    end
+    return def
+end
+
+local function normalize_light_def(def)
+    if type(def) ~= "table" then return nil end
+    for _, v in ipairs(def) do
+        v.Id = tonumber(v.Id)
+        v.LightType, v.LightTable = normalize_light_table(v.Light)
     end
     return def
 end
@@ -765,9 +863,26 @@ local function normalize_emotion_control_def(def)
         v.DCoordinate = tonumber(v.DCoordinate)
         v.MinStrength = tonumber(v.MinStrength)
         v.MaxStrength = tonumber(v.MaxStrength)
-        v.Radius = tonumber(v.Radius) or 0
-        v.Soul = tonumber(v.Soul) or 0
-        v.Prob = tonumber(v.Prob) or 0
+        if type(v.SoulChange) == "string" and v.SoulChange ~= "" then
+            local soul_change = split_number_list(v.SoulChange, ",")
+            v.Radius = soul_change[1] or tonumber(v.Radius) or 0
+            v.Soul = soul_change[2] or tonumber(v.Soul) or 0
+            v.Prob = soul_change[3] or tonumber(v.Prob) or 0
+        else
+            v.Radius = tonumber(v.Radius) or 0
+            v.Soul = tonumber(v.Soul) or 0
+            v.Prob = tonumber(v.Prob) or 0
+        end
+        if type(v.OflSoulChange) == "string" and v.OflSoulChange ~= "" then
+            local ofl_soul_change = split_number_list(v.OflSoulChange, ",")
+            v.oflRadius = ofl_soul_change[1] or tonumber(v.oflRadius) or 0
+            v.oflSoul = ofl_soul_change[2] or tonumber(v.oflSoul) or 0
+            v.oflProb = ofl_soul_change[3] or tonumber(v.oflProb) or 0
+        else
+            v.oflRadius = tonumber(v.oflRadius) or 0
+            v.oflSoul = tonumber(v.oflSoul) or 0
+            v.oflProb = tonumber(v.oflProb) or 0
+        end
         v.EmotionName = first_non_empty(v.EmotionName, v.NameBlue)
         v.PinkEmotionName = first_non_empty(v.PinkEmotionName, v.NamePink, v.EmotionName)
     end
@@ -788,19 +903,31 @@ end
 local function normalize_emotion_change_value_def(def)
     if type(def) ~= "table" then return nil end
     for _, v in ipairs(def) do
+        local raw_p_offset = tostring(v.POffset or "")
+        local raw_a_offset = tostring(v.AOffset or "")
+        local raw_d_offset = tostring(v.DOffset or "")
         v.Id = tonumber(v.Id)
+        local p_min, p_max, p_pm = parse_dual_values(v.POffset)
+        local a_min, a_max, a_pm = parse_dual_values(v.AOffset)
+        local d_min, d_max, d_pm = parse_dual_values(v.DOffset)
         v.POffset = tonumber(v.POffset) or 0
         v.AOffset = tonumber(v.AOffset) or 0
         v.DOffset = tonumber(v.DOffset) or 0
-        v.POffsetMin = tonumber(v.POffsetMin) or v.POffset
-        v.POffsetMax = tonumber(v.POffsetMax) or v.POffset
-        v.AOffsetMin = tonumber(v.AOffsetMin) or v.AOffset
-        v.AOffsetMax = tonumber(v.AOffsetMax) or v.AOffset
-        v.DOffsetMin = tonumber(v.DOffsetMin) or v.DOffset
-        v.DOffsetMax = tonumber(v.DOffsetMax) or v.DOffset
-        v.PPM = bool_flag(v.PPM)
-        v.APM = bool_flag(v.APM)
-        v.DPM = bool_flag(v.DPM)
+        v.POffsetMin = tonumber(v.POffsetMin)
+        if v.POffsetMin == nil then v.POffsetMin = p_min end
+        v.POffsetMax = tonumber(v.POffsetMax)
+        if v.POffsetMax == nil then v.POffsetMax = p_max end
+        v.AOffsetMin = tonumber(v.AOffsetMin)
+        if v.AOffsetMin == nil then v.AOffsetMin = a_min end
+        v.AOffsetMax = tonumber(v.AOffsetMax)
+        if v.AOffsetMax == nil then v.AOffsetMax = a_max end
+        v.DOffsetMin = tonumber(v.DOffsetMin)
+        if v.DOffsetMin == nil then v.DOffsetMin = d_min end
+        v.DOffsetMax = tonumber(v.DOffsetMax)
+        if v.DOffsetMax == nil then v.DOffsetMax = d_max end
+        v.PPM = (v.PPM == nil) and p_pm or bool_flag(v.PPM)
+        v.APM = (v.APM == nil) and a_pm or bool_flag(v.APM)
+        v.DPM = (v.DPM == nil) and d_pm or bool_flag(v.DPM)
         v.PADValueTable = {}
         for _, value in ipairs(split(v.PADValue or "", ";")) do
             v.PADValueTable[#v.PADValueTable + 1] = tonumber(value) or 0
@@ -823,6 +950,18 @@ local function normalize_emotion_change_value_def(def)
                 CenterD = parts[3] or 0,
             }
         end
+        log.info(
+            "engine",
+            string.format(
+                "pad cfg id=%d rawP=%s rawA=%s rawD=%s => P[%s,%s,%s] A[%s,%s,%s] D[%s,%s,%s] PADValue=%s",
+                v.Id or 0,
+                raw_p_offset, raw_a_offset, raw_d_offset,
+                tostring(v.POffsetMin), tostring(v.POffsetMax), tostring(v.PPM),
+                tostring(v.AOffsetMin), tostring(v.AOffsetMax), tostring(v.APM),
+                tostring(v.DOffsetMin), tostring(v.DOffsetMax), tostring(v.DPM),
+                table.concat(v.PADValueTable, ",")
+            )
+        )
     end
     return def
 end
@@ -832,28 +971,125 @@ local function init_pad_value(change_def)
         return false
     end
 
+    local p_def = padControlDef[omiPAD.AXIS.PLEASURE]
+    local a_def = padControlDef[omiPAD.AXIS.AROUSAL]
+    local d_def = padControlDef[omiPAD.AXIS.DOMINANCE]
+    if not p_def or not a_def or not d_def then
+        return false
+    end
+
     if not omiPAD.isInit then
-        omiPAD.P = tonumber(padControlDef[omiPAD.AXIS.PLEASURE].Origin) or 0
-        omiPAD.A = tonumber(padControlDef[omiPAD.AXIS.AROUSAL].Origin) or 0
-        omiPAD.D = tonumber(padControlDef[omiPAD.AXIS.DOMINANCE].Origin) or 0
+        omiPAD.P = tonumber(p_def.Origin) or 0
+        omiPAD.A = tonumber(a_def.Origin) or 0
+        omiPAD.D = tonumber(d_def.Origin) or 0
     end
 
     omiPAD.isInit = true
     omiPAD.ration = 1
     omiPAD.RandomSeed = 0
+    omiPAD.decayP = tonumber(p_def.AttenuationValue) or 0
+    omiPAD.decayA = tonumber(a_def.AttenuationValue) or 0
+    omiPAD.decayD = tonumber(d_def.AttenuationValue) or 0
+    omiPAD.centerP = tonumber(p_def.Origin) or 0
+    omiPAD.centerA = tonumber(a_def.Origin) or 0
+    omiPAD.centerD = tonumber(d_def.Origin) or 0
 
-    if change_def and type(change_def.PADValueTable) == "table" then
-        if tonumber(change_def.PADValueTable[1]) then
-            omiPAD.ration = tonumber(change_def.PADValueTable[1]) or 1
+    local def = change_def
+    if not def and type(emotionChangeValueDef) == "table" then
+        def = emotionChangeValueDef[1]
+    end
+
+    if def and type(def.PADValueTable) == "table" then
+        local omi_state = tonumber(generalState.omiState) or 0
+        if omi_state < 1 then
+            omi_state = 1
         end
-        if tonumber(change_def.PADValueTable[2]) then
-            omiPAD.RandomSeed = math.max(0, tonumber(change_def.PADValueTable[2]) or 0)
+
+        if tonumber(def.PADValueTable[omi_state]) then
+            omiPAD.ration = tonumber(def.PADValueTable[omi_state]) or 1
+        end
+        if tonumber(def.PADValueTable[2]) then
+            omiPAD.RandomSeed = math.max(0, tonumber(def.PADValueTable[2]) or 0)
+        end
+
+        local decay_def = def.DecayValueTable and def.DecayValueTable[omi_state]
+        if decay_def then
+            omiPAD.decayP = tonumber(decay_def.DecayP) or omiPAD.decayP
+            omiPAD.decayA = tonumber(decay_def.DecayA) or omiPAD.decayA
+            omiPAD.decayD = tonumber(decay_def.DecayD) or omiPAD.decayD
+        end
+
+        local center_def = def.CenterValueTable and def.CenterValueTable[omi_state]
+        if center_def then
+            omiPAD.centerP = tonumber(center_def.CenterP) or omiPAD.centerP
+            omiPAD.centerA = tonumber(center_def.CenterA) or omiPAD.centerA
+            omiPAD.centerD = tonumber(center_def.CenterD) or omiPAD.centerD
         end
     end
+
+    reportPAD.P = omiPAD.P
+    reportPAD.A = omiPAD.A
+    reportPAD.D = omiPAD.D
+
+    log.info(
+        "engine",
+        "pad init",
+        omiPAD.ration,
+        omiPAD.decayP, omiPAD.decayA, omiPAD.decayD,
+        omiPAD.centerP, omiPAD.centerA, omiPAD.centerD
+    )
     return true
 end
 
-local function pad_clamp_value(value, axis_type)
+local function count_attenuation(origin, value, attenuation)
+    return (tonumber(attenuation) or 0) * ((tonumber(origin) or 0) - (tonumber(value) or 0))
+end
+
+local function pad_report_without_contrast()
+    if not omiPAD.isInit then
+        return false
+    end
+    reportPAD.P = omiPAD.P
+    reportPAD.A = omiPAD.A
+    reportPAD.D = omiPAD.D
+    sys.publish("ENGINE_PAD_CHANGED", omiPAD.P, omiPAD.A, omiPAD.D, hwData.padVersion)
+    return true
+end
+
+local function pad_report()
+    if not omiPAD.isInit then
+        return false
+    end
+    local eps = 0.005
+    if math.abs(reportPAD.P - omiPAD.P) > eps
+        or math.abs(reportPAD.A - omiPAD.A) > eps
+        or math.abs(reportPAD.D - omiPAD.D) > eps then
+        hwData.padVersion = (tonumber(hwData.padVersion) or 0) + 1
+        reportPAD.P = omiPAD.P
+        reportPAD.A = omiPAD.A
+        reportPAD.D = omiPAD.D
+        sys.publish("ENGINE_PAD_CHANGED", omiPAD.P, omiPAD.A, omiPAD.D, hwData.padVersion)
+        log.info("engine", "pad changed", omiPAD.P, omiPAD.A, omiPAD.D, hwData.padVersion)
+        return true
+    end
+    return false
+end
+
+local function pad_attenuation()
+    if not omiPAD.isInit or type(padControlDef) ~= "table" then
+        return false
+    end
+    if hwData.time - (omiPAD.lastAttenuationTime or 0) < (omiPAD.AttenuationInterval or 1000) then
+        return false
+    end
+    omiPAD.lastAttenuationTime = hwData.time
+    omiPAD.P = pad_clamp_value(omiPAD.P + count_attenuation(omiPAD.centerP, omiPAD.P, omiPAD.decayP), omiPAD.AXIS.PLEASURE)
+    omiPAD.A = pad_clamp_value(omiPAD.A + count_attenuation(omiPAD.centerA, omiPAD.A, omiPAD.decayA), omiPAD.AXIS.AROUSAL)
+    omiPAD.D = pad_clamp_value(omiPAD.D + count_attenuation(omiPAD.centerD, omiPAD.D, omiPAD.decayD), omiPAD.AXIS.DOMINANCE)
+    return pad_report()
+end
+
+pad_clamp_value = function(value, axis_type)
     if type(padControlDef) ~= "table" then
         return value
     end
@@ -892,12 +1128,56 @@ local function strip_emotion_intensity(name)
     return name
 end
 
+local function trigger_pad_soul_event(emotion_ctl_def, min_distance)
+    if not emotion_ctl_def then
+        return
+    end
+
+    local radius = tonumber(emotion_ctl_def.Radius) or 0
+    local soul = tonumber(emotion_ctl_def.Soul) or 0
+    local prob = tonumber(emotion_ctl_def.Prob) or 0
+    local is_offline_mode = not isNetWorking
+
+    if is_offline_mode then
+        radius = tonumber(emotion_ctl_def.oflRadius) or 0
+        soul = tonumber(emotion_ctl_def.oflSoul) or 0
+        prob = tonumber(emotion_ctl_def.oflProb) or 0
+    end
+
+    if radius <= 0 or soul <= 0 or prob <= 0 then
+        return
+    end
+    if min_distance > radius or hwData.state == engine.STATE.OfflineExchange then
+        return
+    end
+
+    local rand_prob = math.random(1, 100)
+    if rand_prob > prob then
+        return
+    end
+
+    log.info(
+        "engine",
+        is_offline_mode and "pad offline soul hit" or "pad soul hit",
+        emotion_ctl_def.Id or -1,
+        soul,
+        min_distance,
+        rand_prob,
+        prob
+    )
+    sys.publish("ENGINE_PAD_SOUL_EVENT", soul, is_offline_mode and 0 or 1, emotion_ctl_def.Id or 0, min_distance, rand_prob)
+
+    if is_offline_mode then
+        engine.foreachStateDef(hwData.state, soul, false, true, true)
+    end
+end
+
 local function pad_get_dominant_emotion(str_suffix)
     local min_distance = math.huge
     local emotion_ctl_def = nil
 
     if type(emotionControlDef) ~= "table" then
-        return nil, nil, nil
+        return nil, nil, nil, nil
     end
 
     for _, v in ipairs(emotionControlDef) do
@@ -914,7 +1194,7 @@ local function pad_get_dominant_emotion(str_suffix)
     end
 
     if not emotion_ctl_def then
-        return nil, nil, nil
+        return nil, nil, nil, nil
     end
 
     local intensity = 1
@@ -925,10 +1205,24 @@ local function pad_get_dominant_emotion(str_suffix)
     end
 
     local emotion_name = (omiPAD.Intensity[intensity] or "") .. first_non_empty(emotion_ctl_def.EmotionName)
+    local emotion_name_id = intensity * 100 + (tonumber(emotion_ctl_def.EmotionType) or 0)
     if str_suffix then
         emotion_name = first_non_empty(emotion_ctl_def.PinkEmotionName, emotion_ctl_def.EmotionName) .. str_suffix
     end
-    return emotion_ctl_def, intensity, emotion_name
+
+    trigger_pad_soul_event(emotion_ctl_def, min_distance)
+    sys.publish(
+        "ENGINE_PAD_EMOTION",
+        emotion_ctl_def.Id or 0,
+        intensity,
+        emotion_name,
+        emotion_name_id,
+        min_distance
+    )
+    if isNetWorking then
+        engine.reportEmotionPush(emotion_ctl_def.Id, intensity)
+    end
+    return emotion_ctl_def, intensity, emotion_name, emotion_name_id
 end
 
 local function play_matching_emotion_audio(emotion_name, use_pink)
@@ -976,13 +1270,37 @@ local function play_matching_emotion_audio(emotion_name, use_pink)
     return engine.playRandomEmotionAudio(picked.Id)
 end
 
-local function pad_emotion_random_action(str_suffix)
-    local _, _, emotion_name = pad_get_dominant_emotion(str_suffix)
-    if not emotion_name then
+local function play_emotion_def(def, is_only_light, interrupt, clear_queue, skip_motor)
+    if type(def) ~= "table" then
         return false
     end
-    local use_pink = (str_suffix ~= nil and str_suffix ~= "") or hwData.state == engine.STATE.OfflineExchange
-    return play_matching_emotion_audio(emotion_name, use_pink)
+    local audio_ok = true
+    if not is_only_light then
+        audio_ok = engine.playRandomEmotionAudio(def.Id)
+    end
+
+    local light_type = def.LightType or 0
+    local light_table = def.LightTable or {}
+    local motor_group = def.MotorGroup or {}
+
+    if clear_queue then
+        sys.publish("ENGINE_ACTION_QUEUE_CLEAR", def.Id)
+    end
+    if light_type ~= 0 or #light_table > 0 then
+        sys.publish("ENGINE_LIGHT_EFFECT", def.Id, light_type, light_table, interrupt and 1 or 0)
+    end
+    if not skip_motor and #motor_group > 0 then
+        sys.publish("ENGINE_MOTOR_GROUP", def.Id, motor_group, interrupt and 1 or 0)
+    end
+    sys.publish(
+        "ENGINE_EMOTION_DEF_PLAY",
+        def.Id or 0,
+        is_only_light and 1 or 0,
+        interrupt and 1 or 0,
+        clear_queue and 1 or 0,
+        skip_motor and 1 or 0
+    )
+    return audio_ok
 end
 
 local function pad_split_random_emotion_def(str)
@@ -1011,12 +1329,111 @@ local function pad_split_random_emotion_def(str)
 
     local picked = candidates[math.random(1, #candidates)]
     log.info("engine", "play mood list audio", str, picked.Id or -1)
-    return engine.playRandomEmotionAudio(picked.Id)
+    return play_emotion_def(picked, false, false, true, false)
+end
+
+local function find_action_def(action_id)
+    local id = tonumber(action_id)
+    if not id or type(actionDef) ~= "table" then
+        return nil
+    end
+    for _, def in ipairs(actionDef) do
+        if def.Id == id then
+            return def
+        end
+    end
+    return nil
+end
+
+local function find_emotion_def_by_id(emotion_id)
+    local id = tonumber(emotion_id)
+    if not id or type(emotionDef) ~= "table" then
+        return nil
+    end
+    for _, def in ipairs(emotionDef) do
+        if def.Id == id then
+            return def
+        end
+    end
+    return nil
+end
+
+local function pad_emotion_random_action(str_suffix, is_only_light, action_id)
+    local emotion_ctl_def, intensity, emotion_name, emotion_name_id = pad_get_dominant_emotion(str_suffix)
+    if not emotion_ctl_def or not emotion_name or type(emotionDef) ~= "table" then
+        return false
+    end
+    local fallback_name = strip_emotion_intensity(emotion_name)
+
+    if action_id and (emotion_ctl_def.EmotionType == 1 or emotion_ctl_def.EmotionType == 2) then
+        local response_action_def = find_action_def(action_id)
+        local response_table = response_action_def and response_action_def.ResponseTable or nil
+        if type(response_table) == "table" and #response_table > 0 then
+            local response_id = response_table[math.random(1, #response_table)]
+            local response_def = find_emotion_def_by_id(response_id)
+            if response_def then
+                local ok = play_emotion_def(response_def, is_only_light, true, true, false)
+                log.info(
+                    "engine",
+                    "pad response emotion",
+                    action_id,
+                    response_def.Id or -1,
+                    emotion_name,
+                    emotion_name_id,
+                    tostring(ok)
+                )
+                return ok
+            end
+        end
+    end
+
+    local candidates = {}
+    for _, def in ipairs(emotionDef) do
+        local required_lv = tonumber(def.FamiliarityStandby) or 0
+        if required_lv <= (tonumber(hwData.intimacyLv) or 0) then
+            if hwData.state == engine.STATE.OfflineExchange then
+                local pink_name = first_non_empty(def.NamePink, def.PinkEmotionName)
+                if pink_name == emotion_name or pink_name == fallback_name then
+                    candidates[#candidates + 1] = def
+                end
+            elseif hwData.state == engine.STATE.SpecialTag then
+                local blue_name = first_non_empty(def.NameBlue, def.EmotionName)
+                if (listContains(def.NameBlueTable, emotion_name_id) or blue_name == emotion_name or blue_name == fallback_name)
+                    and def.SpecialTag == hwData.specialTag then
+                    candidates[#candidates + 1] = def
+                end
+            else
+                local blue_name = first_non_empty(def.NameBlue, def.EmotionName)
+                if listContains(def.NameBlueTable, emotion_name_id) or blue_name == emotion_name or blue_name == fallback_name then
+                    candidates[#candidates + 1] = def
+                end
+            end
+        end
+    end
+
+    if #candidates == 0 then
+        log.warn("engine", "no matching emotion action", emotion_name, emotion_name_id, hwData.specialTag)
+        return false
+    end
+
+    local picked = candidates[math.random(1, #candidates)]
+    local ok = play_emotion_def(picked, is_only_light, false, true, false)
+    log.info(
+        "engine",
+        "pad emotion random action",
+        picked.Id or -1,
+        emotion_name,
+        emotion_name_id,
+        hwData.specialTag,
+        tostring(ok),
+        #candidates
+    )
+    return ok
 end
 
 local function pad_action(action_id, str_suffix)
     if not (hwData.state == engine.STATE.Offline or hwData.state == engine.STATE.NoneWork
-            or hwData.state == engine.STATE.OfflineExchange) then
+            or hwData.state == engine.STATE.OfflineExchange or hwData.state == engine.STATE.SpecialTag) then
         return false
     end
     if type(emotionChangeValueDef) ~= "table" then
@@ -1054,7 +1471,8 @@ local function pad_action(action_id, str_suffix)
     omiPAD.P = pad_clamp_value(omiPAD.P + p_offset + r_p, omiPAD.AXIS.PLEASURE)
     omiPAD.A = pad_clamp_value(omiPAD.A + a_offset + r_a, omiPAD.AXIS.AROUSAL)
     omiPAD.D = pad_clamp_value(omiPAD.D + d_offset + r_d, omiPAD.AXIS.DOMINANCE)
-    return pad_emotion_random_action(str_suffix)
+    pad_report()
+    return pad_emotion_random_action(str_suffix, false, action_id)
 end
 
 local function build_excel_config_payload(txt1, txt2, txt3, txt4, txt5)
@@ -1221,6 +1639,7 @@ function engine.triggerState(ids, values)
     log.info("engine", "triggerState ids:", ids, "values:", values)
     local idList = split(ids, ",")
     local valueList = split(values, ",")
+    local omi_state_changed = false
 
     for i, v in ipairs(idList) do
         local stateId = tonumber(v)
@@ -1237,16 +1656,35 @@ function engine.triggerState(ids, values)
         elseif stateId == 3 then
             generalState.arDirection = stateValue or 0
         elseif stateId == 4 then
-            generalState.omiState = stateValue or 0
+            local next_omi_state = stateValue or 0
+            if generalState.omiState ~= next_omi_state then
+                omi_state_changed = true
+            end
+            generalState.omiState = next_omi_state
         elseif stateId == 5 then
             generalState.sleep = stateValue
             -- 睡眠控制可对接 LuatOS pm 模块
+        elseif stateId == 6 then
+            hwData.specialTag = stateValue or 0
         end
     end
 
-    log.info("engine", string.format("通用状态: hatch=%d soul=%d ar=%d omi=%d sleep=%s",
+    if omi_state_changed then
+        init_pad_value(nil)
+        pad_report_without_contrast()
+        log.info("engine", "omiState changed, reinit pad", generalState.omiState)
+    end
+
+    if hwData.specialTag and hwData.specialTag > 0 then
+        sys.publish("ENGINE_SPECIAL_TAG_CHANGED", hwData.specialTag)
+        if hwData.state == engine.STATE.SpecialTag then
+            engine.playCurrentMoodAudio()
+        end
+    end
+
+    log.info("engine", string.format("通用状态: hatch=%d soul=%d ar=%d omi=%d sleep=%s specialTag=%d",
         generalState.hatch, generalState.soul, generalState.arDirection,
-        generalState.omiState, tostring(generalState.sleep)))
+        generalState.omiState, tostring(generalState.sleep), hwData.specialTag or 0))
 end
 
 -- 网络状态变化
@@ -1266,6 +1704,8 @@ function engine.triggerNetworking(state, connType)
     else
         generalState.soul = 1
         generalState.omiState = 1
+        init_pad_value(nil)
+        pad_report_without_contrast()
         log.info("engine", "断网，soul 和 omiState 重置为 1")
     end
 
@@ -1327,6 +1767,21 @@ function engine.triggerEmotionDef(txt1, txt2, txt3, txt4, txt5)
         strength_def and #strength_def or 0,
         change_value_def and #change_value_def or 0
     )
+    if type(change_value_def) == "table" then
+        for _, item in ipairs(change_value_def) do
+            log.info(
+                "engine",
+                string.format(
+                    "pad action map id=%d p=%s/%s a=%s/%s d=%s/%s ppm=%s apm=%s dpm=%s",
+                    tonumber(item.Id) or 0,
+                    tostring(item.POffsetMin), tostring(item.POffsetMax),
+                    tostring(item.AOffsetMin), tostring(item.AOffsetMax),
+                    tostring(item.DOffsetMin), tostring(item.DOffsetMax),
+                    tostring(item.PPM), tostring(item.APM), tostring(item.DPM)
+                )
+            )
+        end
+    end
     sys.publish("ENGINE_EXCEL_CONFIG_READY", excelConfigRaw)
     return true
 end
@@ -1342,6 +1797,9 @@ function engine.getEmotionConfig()
         emotion_control_def = emotionControlDef,
         emotion_strength_def = emotionStrengthDef,
         emotion_change_value_def = emotionChangeValueDef,
+        action_def = actionDef,
+        state_def = stateDef,
+        light_def = lightDef,
         raw = excelConfigRaw,
     }
 end
@@ -1436,7 +1894,7 @@ function engine.playCurrentMoodAudio(str_suffix)
     return pad_emotion_random_action(str_suffix)
 end
 
-function engine.triggerPadReport(p, a, d, version)
+function engine.triggerPadReport(p, a, d, version, opt)
     if type(padControlDef) ~= "table" or #padControlDef < 3 then
         return false
     end
@@ -1445,12 +1903,59 @@ function engine.triggerPadReport(p, a, d, version)
         return false
     end
 
+    local next_version = tonumber(version)
+    local mode = tonumber(opt) or 1
+    if next_version and next_version <= (tonumber(hwData.padVersion) or 0) then
+        log.info("engine", "ignore stale pad report", next_version, hwData.padVersion)
+        return false
+    end
+
     init_pad_value(nil)
-    omiPAD.P = pad_clamp_value(tonumber(p) or 0, omiPAD.AXIS.PLEASURE)
-    omiPAD.A = pad_clamp_value(tonumber(a) or 0, omiPAD.AXIS.AROUSAL)
-    omiPAD.D = pad_clamp_value(tonumber(d) or 0, omiPAD.AXIS.DOMINANCE)
-    log.info("engine", "pad report", omiPAD.P, omiPAD.A, omiPAD.D, tonumber(version) or 0)
+
+    if mode == 0 then
+        omiPAD.P = pad_clamp_value(omiPAD.P + (tonumber(p) or 0), omiPAD.AXIS.PLEASURE)
+        omiPAD.A = pad_clamp_value(omiPAD.A + (tonumber(a) or 0), omiPAD.AXIS.AROUSAL)
+        omiPAD.D = pad_clamp_value(omiPAD.D + (tonumber(d) or 0), omiPAD.AXIS.DOMINANCE)
+    else
+        omiPAD.P = pad_clamp_value(tonumber(p) or 0, omiPAD.AXIS.PLEASURE)
+        omiPAD.A = pad_clamp_value(tonumber(a) or 0, omiPAD.AXIS.AROUSAL)
+        omiPAD.D = pad_clamp_value(tonumber(d) or 0, omiPAD.AXIS.DOMINANCE)
+    end
+
+    if next_version then
+        hwData.padVersion = next_version
+        pad_report_without_contrast()
+    else
+        pad_report()
+    end
+
+    log.info("engine", "pad report", omiPAD.P, omiPAD.A, omiPAD.D, next_version or hwData.padVersion, mode)
     return true
+end
+
+function engine.triggerActionDef(raw)
+    local decoded = json_decode_table(raw, "action_def")
+    actionDef = normalize_action_def(decoded)
+    isInitActionDef = type(actionDef) == "table" and #actionDef > 0
+    log.info("engine", "action def loaded", actionDef and #actionDef or 0)
+    sys.publish("ENGINE_ACTION_DEF_READY", actionDef)
+    return isInitActionDef
+end
+
+function engine.triggerStateDef(raw)
+    local decoded = json_decode_table(raw, "state_def")
+    stateDef = normalize_state_def(decoded)
+    log.info("engine", "state def loaded", stateDef and #stateDef or 0)
+    sys.publish("ENGINE_STATE_DEF_READY", stateDef)
+    return type(stateDef) == "table"
+end
+
+function engine.triggerLightDef(raw)
+    local decoded = json_decode_table(raw, "light_def")
+    lightDef = normalize_light_def(decoded)
+    log.info("engine", "light def loaded", lightDef and #lightDef or 0)
+    sys.publish("ENGINE_LIGHT_DEF_READY", lightDef)
+    return type(lightDef) == "table"
 end
 
 -- 疲劳和体力
@@ -1682,6 +2187,7 @@ function engine.init()
             end
 
             check_shake_trigger()
+            pad_attenuation()
             engine.checkIntimacy()
             engine.checkPowerOff()
 
@@ -1701,6 +2207,9 @@ end
 
 _G.behavior_engine = engine
 _G.triggerEmotionDef = function(...) return engine.triggerEmotionDef(...) end
+_G.triggerActionDef = function(...) return engine.triggerActionDef(...) end
+_G.triggerStateDef = function(...) return engine.triggerStateDef(...) end
+_G.triggerLightDef = function(...) return engine.triggerLightDef(...) end
 _G.triggerEmotionAudio = function(...) return engine.triggerEmotionAudio(...) end
 _G.triggerPAD = function(...) return engine.triggerPAD(...) end
 _G.triggerPadReport = function(...) return engine.triggerPadReport(...) end
